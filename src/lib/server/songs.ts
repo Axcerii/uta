@@ -1,6 +1,7 @@
 import { parseLrc } from '$lib/lrc';
 import type { Token } from '$lib/japanese';
-import { analyzeLine, lineFromKana, type AnalyzedLine } from './analyze';
+import { containsKanji, hasJapanese } from '$lib/japanese';
+import { analyzeLine, lineFromKana, splitRuby, type AnalyzedLine } from './analyze';
 import type { TimedLine } from '$lib/lrc';
 import { db } from './db';
 import { getTrack } from './lrclib';
@@ -129,7 +130,7 @@ async function runImport(lrclibId: number, userId: number): Promise<number> {
 	if (timed.length > 200) throw new SongError('Paroles trop longues (plus de 200 lignes).');
 
 	const analyzed: (TimedLine & AnalyzedLine)[] = [];
-	for (const line of timed) analyzed.push({ ...line, ...(await analyzeLine(line.text)) });
+	for (const line of timed) analyzed.push({ ...line, ...(await analyzeLine(line.text)), text: splitRuby(line.text).clean });
 
 	// La traduction et la vidéo sont des bonus : un échec ne bloque pas la chanson.
 	const [translations, youtubeId] = await Promise.all([
@@ -139,6 +140,8 @@ async function runImport(lrclibId: number, userId: number): Promise<number> {
 		}),
 		findVideo(track.trackName, track.artistName, track.duration).catch(() => null)
 	]);
+
+	if (translations) analyzed.forEach((l, i) => Object.assign(l, fillReading(l, translations[i]?.reading)));
 
 	const tx = db().transaction(() => {
 		const again = songByLrclib(lrclibId);
@@ -183,6 +186,17 @@ async function runImport(lrclibId: number, userId: number): Promise<number> {
 	return tx();
 }
 
+/**
+ * Mot inconnu du dictionnaire (kanji restés dans la lecture) : on prend la lecture donnée par l'IA
+ * pour toute la ligne, si elle est bien en kana.
+ */
+function fillReading<T extends AnalyzedLine>(line: T, reading: string | undefined): Partial<AnalyzedLine> {
+	if (!reading || !containsKanji(line.kana) || containsKanji(reading) || !hasJapanese(reading)) return {};
+	const read = lineFromKana(reading);
+	// On garde les furigana des mots que le dictionnaire connaissait.
+	return { kana: read.kana, romaji: read.romaji, romajiLiteral: read.romajiLiteral };
+}
+
 /** Relance la traduction d'une chanson (après coup, ou si elle avait échoué). */
 export async function retranslate(songId: number) {
 	const song = getSong(songId);
@@ -191,10 +205,13 @@ export async function retranslate(songId: number) {
 	const translations = await translateLines(song, lines);
 	if (!translations) throw new SongError('La traduction n’est pas configurée (GEMINI_API_KEY).');
 	const update = db().prepare('UPDATE lines SET translation = ?, vocab = ? WHERE id = ?');
+	const fixReading = db().prepare('UPDATE lines SET kana = ?, romaji = ?, romaji_literal = ? WHERE id = ?');
 	db().transaction(() => {
-		lines.forEach((l, i) =>
-			update.run(translations[i].translation || null, translations[i].vocab.length ? JSON.stringify(translations[i].vocab) : null, l.id)
-		);
+		lines.forEach((l, i) => {
+			update.run(translations[i].translation || null, translations[i].vocab.length ? JSON.stringify(translations[i].vocab) : null, l.id);
+			const read = fillReading(l, translations[i].reading);
+			if (read.kana) fixReading.run(read.kana, read.romaji, read.romajiLiteral, l.id);
+		});
 		db().prepare('UPDATE songs SET translation_lang = ? WHERE id = ?').run(translationLang(), songId);
 	})();
 }

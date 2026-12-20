@@ -10,5 +10,10 @@ export const load = ({ params, url, locals }) => {
 	const mode = url.searchParams.get('mode');
 	const level = url.searchParams.get('niveau');
 	if (!isMode(mode) || !isLevel(level)) redirect(303, `/chanson/${song.id}`);
-	return { song, mode, level, lines: getLines(song.id) };
+	const all = getLines(song.id);
+	// Extrait : vers de départ (compté à partir de 1) et nombre de vers, toute la chanson par défaut.
+	const start = Math.min(Math.max(1, Number(url.searchParams.get('debut')) || 1), all.length) - 1;
+	const count = Math.max(1, Number(url.searchParams.get('nombre')) || all.length);
+	const lines = all.slice(start, start + count);
+	return { song, mode, level, lines, start, total: all.length, full: lines.length === all.length };
 };

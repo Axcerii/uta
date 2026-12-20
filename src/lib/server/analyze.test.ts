@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeLine, lineFromKana } from './analyze';
+import { analyzeLine, lineFromKana, splitRuby } from './analyze';
 
 describe('analyzeLine', () => {
 	it('lit les kanji et prononce les particules', async () => {
@@ -20,6 +20,15 @@ describe('analyzeLine', () => {
 	it('lit les katakana', async () => {
 		const line = await analyzeLine('メロディー');
 		expect(line.kana).toBe('めろでぃー');
+	});
+});
+
+describe('lectures dans les paroles', () => {
+	it('utilise la lecture entre parenthèses', async () => {
+		const line = await analyzeLine('磊々落々(らいらいらくらく)はんせんこっか');
+		expect(line.kana).toBe('らいらいらくらくはんせんこっか');
+		expect(line.tokens[0]).toMatchObject({ surface: '磊々落々', kana: 'らいらいらくらく', kanji: true });
+		expect(splitRuby('運命（さだめ）の日').clean).toBe('運命の日');
 	});
 });
 

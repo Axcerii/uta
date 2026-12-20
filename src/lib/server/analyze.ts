@@ -39,13 +39,39 @@ export function buildLine(tokens: Token[], literal: Token[]): AnalyzedLine {
 	};
 }
 
+/**
+ * Lectures données dans les paroles elles-mêmes : 磊々落々(らいらいらくらく) ou 運命（さだめ）.
+ * Renvoie le texte sans les parenthèses et les morceaux, lus ou à analyser.
+ */
+export function splitRuby(text: string): { clean: string; parts: { text: string; reading?: string }[] } {
+	const RUBY = /([\p{Script=Han}々〆ヶ]+)[（(]([\p{Script=Hiragana}\p{Script=Katakana}ー]+)[）)]/gu;
+	const parts: { text: string; reading?: string }[] = [];
+	let last = 0;
+	for (const m of text.matchAll(RUBY)) {
+		if (m.index > last) parts.push({ text: text.slice(last, m.index) });
+		parts.push({ text: m[1], reading: kataToHira(m[2]) });
+		last = m.index + m[0].length;
+	}
+	if (last < text.length) parts.push({ text: text.slice(last) });
+	return { clean: parts.map((p) => p.text).join(''), parts };
+}
+
 export async function analyzeLine(text: string): Promise<AnalyzedLine> {
 	const t = await getTokenizer();
 	const tokens: Token[] = [];
 	const literal: Token[] = [];
 	let groupStart = -1;
 	let groupKana = '';
-	for (const w of t.tokenize(text.normalize('NFKC'))) {
+	for (const part of splitRuby(text.normalize('NFKC')).parts) {
+		if (part.reading) {
+			const romaji = toRomaji(part.reading);
+			groupStart = tokens.length;
+			groupKana = part.reading;
+			tokens.push({ surface: part.text, kana: part.reading, romaji, kanji: true });
+			literal.push({ surface: part.text, kana: part.reading, romaji, kanji: false });
+			continue;
+		}
+	for (const w of t.tokenize(part.text)) {
 		const surface = w.surface_form;
 		const isSymbol = w.pos === '記号' || !/[\p{L}\p{N}]/u.test(surface);
 		if (isSymbol) {
@@ -81,6 +107,7 @@ export async function analyzeLine(text: string): Promise<AnalyzedLine> {
 		groupKana = kana;
 		tokens.push({ surface, kana, romaji: latin ? romaji : tokenRomaji(kana, particle), kanji: containsKanji(surface) });
 		literal.push({ surface, kana, romaji, kanji: false });
+	}
 	}
 	return buildLine(tokens, literal);
 }

@@ -24,7 +24,8 @@
 	let input = $state<HTMLInputElement>();
 	let ime = $state(false);
 	let player = $state<YoutubeSegment>();
-	let result = $state<{ score: number; precision: number; best: number; bestPrecision: number } | null>(null);
+	let result = $state<{ score: number; precision: number; ranked: boolean; best?: number; bestPrecision?: number } | null>(null);
+	let voiceMessage = $state('');
 	let saveError = $state('');
 	let jpVoice = $state(true);
 
@@ -39,9 +40,9 @@
 
 	onMount(() => {
 		const saved = localStorage.getItem(IME_KEY);
-		ime = saved ? saved === '1' : data.mode === 'kanji';
-		jpVoice = !speechAvailable() || hasJapaneseVoice();
-		setTimeout(() => (jpVoice = !speechAvailable() || hasJapaneseVoice()), 1000);
+		// Pas de clavier kana en mode Romaji : on y tape justement le romaji.
+		ime = data.mode !== 'romaji' && (saved ? saved === '1' : data.mode === 'kanji');
+		if (speechAvailable()) hasJapaneseVoice().then((ok) => (jpVoice = ok));
 	});
 
 	onDestroy(() => {
@@ -52,7 +53,7 @@
 	$effect(() => {
 		if (!input || phase !== 'answer') return;
 		const el = input;
-		if (ime) bindIme(el, { IMEMode: 'toHiragana' });
+		if (ime && data.mode !== 'romaji') bindIme(el, { IMEMode: 'toHiragana' });
 		return () => {
 			try {
 				unbindIme(el);
@@ -72,8 +73,10 @@
 		if (line && data.song.youtube_id) player?.play(line.startMs, line.endMs);
 	}
 
-	function playVoice() {
-		if (line) speak(line.kana || line.text);
+	async function playVoice() {
+		if (!line) return;
+		const ok = await speak(line.kana || line.text);
+		voiceMessage = ok ? '' : 'Aucune voix japonaise sur cet appareil : installe-la (Windows : Paramètres › Heure et langue › Voix › Ajouter des voix › Japonais), puis recharge la page.';
 	}
 
 	async function showLine() {
@@ -117,7 +120,7 @@
 			const res = await fetch(`/chanson/${data.song.id}/score`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ mode: data.mode, level: data.level, answers: lines.map((_, i) => answers[i] ?? '') })
+				body: JSON.stringify({ mode: data.mode, level: data.level, start: data.start, answers: lines.map((_, i) => answers[i] ?? '') })
 			});
 			if (!res.ok) throw new Error();
 			result = await res.json();
@@ -150,7 +153,7 @@
 		</div>
 		{#if phase !== 'intro'}
 			<div class="stats">
-				<span>Vers {Math.min(index + 1, lines.length)} / {lines.length}</span>
+				<span>Vers {Math.min(index + 1, lines.length)} / {lines.length}{data.full ? '' : ` (à partir du ${data.start + 1})`}</span>
 				<span class="score">{total} pts</span>
 			</div>
 		{/if}
@@ -169,7 +172,7 @@
 	{#if phase === 'intro'}
 		<div class="panel intro">
 			<h1 class="section-title"><span>Prêt ?</span></h1>
-			<p>{lines.length} vers à retranscrire en romaji. Valide avec <kbd>Entrée</kbd>, puis <kbd>Entrée</kbd> encore pour passer au suivant.</p>
+			<p>{lines.length} vers à retranscrire en romaji{data.full ? '' : ` (vers ${data.start + 1} à ${data.start + lines.length} sur ${data.total})`}. Valide avec <kbd>Entrée</kbd>, puis <kbd>Entrée</kbd> encore pour passer au suivant.</p>
 			{#if !jpVoice && voiceAllowed}
 				<p class="muted small">Aucune voix japonaise n’est installée sur cet appareil : la voix lira avec l’accent par défaut. Sur Windows : Paramètres › Heure et langue › Voix › ajouter le japonais.</p>
 			{/if}
@@ -180,7 +183,11 @@
 			<h1 class="section-title"><span>Résultat</span></h1>
 			{#if result}
 				<p class="big">{result.score} pts · {result.precision} %</p>
-				<p class="muted">Record ({MODE_LABELS[data.mode]}, {rules.label}) : {result.best} pts · {result.bestPrecision} %</p>
+				{#if result.ranked}
+					<p class="muted">Record ({MODE_LABELS[data.mode]}, {rules.label}) : {result.best} pts · {result.bestPrecision} %</p>
+				{:else}
+					<p class="muted">Extrait (vers {data.start + 1} à {data.start + lines.length} sur {data.total}) : noté, mais seule la chanson entière entre au classement.</p>
+				{/if}
 			{:else if saveError}
 				<p class="message-error">{saveError}</p>
 			{:else}
@@ -235,12 +242,14 @@
 				{#if speechAvailable() && (voiceAllowed || phase === 'review')}
 					<button class="btn btn-small" onclick={playVoice}>🔊 Voix</button>
 				{/if}
-				{#if phase === 'answer'}
+				{#if phase === 'answer' && data.mode !== 'romaji'}
 					<button class="btn btn-small" class:active={ime} onclick={toggleIme} title="Ce que tu tapes en romaji devient des kana">
 						あ Clavier kana {ime ? 'activé' : 'désactivé'}
 					</button>
 				{/if}
 			</div>
+
+			{#if voiceMessage}<p class="message-error small center">{voiceMessage}</p>{/if}
 
 			{#if phase === 'answer'}
 				<form class="answer" onsubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -399,6 +408,10 @@
 		gap: 0.6rem;
 		justify-content: center;
 		flex-wrap: wrap;
+	}
+
+	.center {
+		text-align: center;
 	}
 
 	.answer {

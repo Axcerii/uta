@@ -5,7 +5,7 @@ import { takeQuota } from './db';
 // Un seul appel par chanson, et un plafond d'appels par jour (GEMINI_DAILY_LIMIT) pour ne rien payer.
 
 export type VocabEntry = { word: string; reading: string; meaning: string };
-export type LineTranslation = { translation: string; vocab: VocabEntry[] };
+export type LineTranslation = { translation: string; vocab: VocabEntry[]; reading: string };
 
 const LANG_NAMES: Record<string, string> = { fr: 'français', en: 'anglais' };
 
@@ -23,12 +23,14 @@ export async function translateLines(
 	song: { title: string; artist: string },
 	lines: { text: string; kana: string }[]
 ): Promise<LineTranslation[] | null> {
-	if (!env.GEMINI_API_KEY || !lines.length) return null;
+	const apiKey = env.GEMINI_API_KEY;
+	if (!apiKey || !lines.length) return null;
 	if (!takeQuota('gemini', Number(env.GEMINI_DAILY_LIMIT ?? 40))) {
 		throw new QuotaError('Limite quotidienne de traductions atteinte, réessaie demain.');
 	}
 	const lang = LANG_NAMES[translationLang()] ?? 'français';
-	const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+	// Le modèle configuré, puis des alias stables si Google l'a retiré.
+	const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'])];
 
 	const prompt = [
 		`Tu aides des francophones à apprendre le japonais avec la chanson « ${song.title} » de ${song.artist}.`,
@@ -36,16 +38,18 @@ export async function translateLines(
 		`- "translation" : une traduction naturelle en ${lang}, fidèle au sens, en tenant compte des lignes voisines ;`,
 		`- "vocab" : les mots utiles à apprendre de la ligne (noms, verbes, adjectifs, expressions ; pas les particules seules),`,
 		`  chacun avec "word" (tel qu'écrit dans la ligne), "reading" (en hiragana) et "meaning" (sens court en ${lang}). 0 à 5 mots.`,
+		`- "reading" : toute la ligne lue en hiragana, mots séparés par des espaces, en suivant la lecture chantée`,
+		`  (les mots en alphabet latin restent tels quels).`,
 		`Réponds avec exactement ${lines.length} entrées, dans l'ordre, avec le champ "i" égal au numéro de la ligne.`,
 		'',
 		...lines.map((l, i) => `${i}. ${l.text}  （${l.kana}）`)
 	].join('\n');
 
-	const res = await fetch(
+	const request = (model: string) => fetch(
 		`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
 		{
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+			headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
 			signal: AbortSignal.timeout(90_000),
 			body: JSON.stringify({
 				contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -59,6 +63,7 @@ export async function translateLines(
 							properties: {
 								i: { type: 'INTEGER' },
 								translation: { type: 'STRING' },
+								reading: { type: 'STRING' },
 								vocab: {
 									type: 'ARRAY',
 									items: {
@@ -72,14 +77,22 @@ export async function translateLines(
 									}
 								}
 							},
-							required: ['i', 'translation', 'vocab']
+							required: ['i', 'translation', 'reading', 'vocab']
 						}
 					}
 				}
 			})
 		}
 	);
-	if (!res.ok) throw new Error(`Gemini a répondu ${res.status}`);
+	let res: Response | null = null;
+	for (const model of models) {
+		res = await request(model);
+		if (res.status !== 404) break;
+	}
+	if (!res || !res.ok) {
+		const detail = res ? ((await res.text().catch(() => '')).match(/"message":\s*"([^"]{0,200})/)?.[1] ?? '') : '';
+		throw new Error(`Gemini a répondu ${res?.status ?? '?'}${detail ? ` : ${detail}` : ''}`);
+	}
 	const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
 	const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
 	return parseTranslation(text, lines.length);
@@ -93,7 +106,7 @@ export function parseTranslation(text: string, count: number): LineTranslation[]
 	} catch {
 		throw new Error('Réponse de traduction illisible');
 	}
-	const out: LineTranslation[] = Array.from({ length: count }, () => ({ translation: '', vocab: [] }));
+	const out: LineTranslation[] = Array.from({ length: count }, () => ({ translation: '', vocab: [], reading: '' }));
 	if (!Array.isArray(data)) return out;
 	data.forEach((entry, pos) => {
 		if (!entry || typeof entry !== 'object') return;
@@ -106,7 +119,11 @@ export function parseTranslation(text: string, count: number): LineTranslation[]
 					.slice(0, 6)
 					.map((v) => ({ word: v.word.slice(0, 40), reading: String(v.reading ?? '').slice(0, 60), meaning: v.meaning.slice(0, 120) }))
 			: [];
-		out[i] = { translation: typeof e.translation === 'string' ? e.translation.slice(0, 500) : '', vocab };
+		out[i] = {
+			translation: typeof e.translation === 'string' ? e.translation.slice(0, 500) : '',
+			vocab,
+			reading: typeof e.reading === 'string' ? e.reading.slice(0, 400) : ''
+		};
 	});
 	return out;
 }

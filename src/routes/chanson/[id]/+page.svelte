@@ -5,6 +5,17 @@
 	let { data } = $props();
 	let mode = $state<Mode>('kana');
 	let level = $state<Level>('facile');
+	let start = $state(1);
+	let count = $state(0);
+	$effect.pre(() => {
+		count = data.lineCount;
+	});
+	const clampedStart = $derived(Math.min(Math.max(1, Math.round(start) || 1), data.lineCount));
+	const clampedCount = $derived(Math.min(Math.max(1, Math.round(count) || 1), data.lineCount - clampedStart + 1));
+	const full = $derived(clampedStart === 1 && clampedCount === data.lineCount);
+	const href = $derived(
+		`/chanson/${data.song.id}/jouer?mode=${mode}&niveau=${level}` + (full ? '' : `&debut=${clampedStart}&nombre=${clampedCount}`)
+	);
 
 	const DRAGON: Record<Mode, string> = { romaji: 'Guizamark', kana: 'Yinva', kanji: 'Pura' };
 </script>
@@ -48,7 +59,24 @@
 				<li>Après chaque réponse : correction, lecture, traduction et vocabulaire.</li>
 			</ul>
 
-			<Cta href="/chanson/{data.song.id}/jouer?mode={mode}&niveau={level}" text="Jouer" dragon={DRAGON[mode]} />
+			<h2 class="section-title"><span>Vers</span> :</h2>
+			<div class="range">
+				<label>À partir du vers <input type="number" min="1" max={data.lineCount} bind:value={start} /></label>
+				<label>Nombre de vers <input type="number" min="1" max={data.lineCount} bind:value={count} /></label>
+				<div class="presets">
+					{#each [5, 10, 15] as n}
+						{#if n < data.lineCount}
+							<button class="btn btn-small" class:active={clampedCount === n} onclick={() => (count = n)}>{n}</button>
+						{/if}
+					{/each}
+					<button class="btn btn-small" class:active={full} onclick={() => { start = 1; count = data.lineCount; }}>Tout ({data.lineCount})</button>
+				</div>
+			</div>
+			<p class="muted small">
+				{#if full}Chanson entière : le score entre au classement.{:else}Vers {clampedStart} à {clampedStart + clampedCount - 1} : un extrait est noté mais n’entre pas au classement.{/if}
+			</p>
+
+			<Cta {href} text="Jouer" dragon={DRAGON[mode]} />
 		</section>
 
 		<section class="panel">
@@ -102,6 +130,29 @@
 	small {
 		opacity: 0.7;
 		font-size: 14px;
+	}
+
+	.range {
+		display: flex;
+		gap: 0.8rem;
+		align-items: end;
+		flex-wrap: wrap;
+	}
+
+	.range label {
+		width: 160px;
+		font-size: 17px;
+	}
+
+	.presets {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+		padding-bottom: 6px;
+	}
+
+	.small {
+		font-size: 16px;
 	}
 
 	.rules {

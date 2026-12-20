@@ -55,6 +55,9 @@
 			playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, disablekb: 1, fs: 0 },
 			events: {
 				onReady: () => {
+					// Le son peut avoir été coupé par défaut sur certains navigateurs.
+					(player as unknown as { unMute?: () => void; setVolume?: (v: number) => void }).unMute?.();
+					(player as unknown as { setVolume?: (v: number) => void }).setVolume?.(100);
 					ready = true;
 					if (queued) play(...queued);
 				},
@@ -100,6 +103,7 @@
 <div class="yt" class:hidden>
 	<div bind:this={host}></div>
 </div>
+{#if !ready && !failed}<p class="muted small">Chargement de la vidéo…</p>{/if}
 {#if failed}<p class="message-error small">La vidéo ne peut pas être lue ici (retirée ou intégration refusée).</p>{/if}
 
 <style>
@@ -116,12 +120,13 @@
 		height: 100%;
 	}
 
-	/* Caché mais toujours joué : on garde une taille non nulle pour que le navigateur ne le mette pas en pause. */
+	/* Caché mais jouable : hors de l'écran, à taille normale. Un lecteur en display: none ou réduit à
+	   1 px est mis en pause ou refusé par YouTube. */
 	.hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		opacity: 0;
+		position: fixed;
+		left: -10000px;
+		top: 0;
+		width: 320px;
 		pointer-events: none;
 	}
 
