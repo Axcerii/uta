@@ -3,6 +3,7 @@ import { requireUser } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { correctLineReading, getLines, getSong, retranslate, SongError } from '$lib/server/songs';
 import { QuotaError, translationAvailable } from '$lib/server/translate';
+import { forgetAudio } from '$lib/server/tts';
 import { findVideo, parseYoutubeId, youtubeSearchAvailable } from '$lib/server/youtube';
 
 function song(params: { id: string }) {
@@ -72,7 +73,10 @@ export const actions = {
 	delete: async ({ params, locals }) => {
 		const user = requireUser(locals);
 		if (!user.isAdmin) error(403, 'Réservé à l’admin.');
-		db().prepare('DELETE FROM songs WHERE id = ?').run(song(params).id);
+		const s = song(params);
+		const ids = getLines(s.id).map((l) => l.id);
+		db().prepare('DELETE FROM songs WHERE id = ?').run(s.id);
+		await forgetAudio(ids);
 		redirect(303, '/');
 	}
 };

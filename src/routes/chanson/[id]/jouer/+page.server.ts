@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { isLevel, isMode } from '$lib/game';
 import { requireUser } from '$lib/server/auth';
 import { getLines, getSong } from '$lib/server/songs';
+import { serverVoiceAvailable } from '$lib/server/tts';
 
 export const load = ({ params, url, locals }) => {
 	requireUser(locals);
@@ -15,5 +16,5 @@ export const load = ({ params, url, locals }) => {
 	const start = Math.min(Math.max(1, Number(url.searchParams.get('debut')) || 1), all.length) - 1;
 	const count = Math.max(1, Number(url.searchParams.get('nombre')) || all.length);
 	const lines = all.slice(start, start + count);
-	return { song, mode, level, lines, start, total: all.length, full: lines.length === all.length };
+	return { song, mode, level, lines, start, total: all.length, full: lines.length === all.length, serverVoice: serverVoiceAvailable() };
 };

@@ -79,19 +79,19 @@ export function db(): Database.Database {
 	return instance;
 }
 
-/** Compte un appel au service `name` aujourd'hui ; faux si la limite du jour est atteinte. */
-export function takeQuota(name: string, limit: number): boolean {
+/** Compte `amount` (appels, caractères…) pour le service `name` aujourd'hui ; faux si la limite du jour serait dépassée. */
+export function takeQuota(name: string, limit: number, amount = 1): boolean {
 	if (limit <= 0) return true;
 	const day = new Date().toISOString().slice(0, 10);
 	const row = db().prepare('SELECT count FROM quotas WHERE name = ? AND day = ?').get(name, day) as
 		| { count: number }
 		| undefined;
-	if ((row?.count ?? 0) >= limit) return false;
+	if ((row?.count ?? 0) + amount > limit) return false;
 	db()
 		.prepare(
-			'INSERT INTO quotas (name, day, count) VALUES (?, ?, 1) ON CONFLICT(name, day) DO UPDATE SET count = count + 1'
+			'INSERT INTO quotas (name, day, count) VALUES (?, ?, ?) ON CONFLICT(name, day) DO UPDATE SET count = count + excluded.count'
 		)
-		.run(name, day);
+		.run(name, day, amount);
 	// Le ménage des vieux jours se fait au passage.
 	db().prepare("DELETE FROM quotas WHERE day < date('now', '-7 days')").run();
 	return true;

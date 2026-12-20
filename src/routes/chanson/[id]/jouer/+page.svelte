@@ -47,6 +47,7 @@
 
 	onDestroy(() => {
 		if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+		audio?.pause();
 	});
 
 	// Clavier romaji → kana : wanakana convertit pendant la frappe.
@@ -73,8 +74,22 @@
 		if (line && data.song.youtube_id) player?.play(line.startMs, line.endMs);
 	}
 
+	let audio: HTMLAudioElement | null = null;
+
+	/** Voix du serveur si elle est configurée, sinon (ou en cas d'échec) celle du navigateur. */
 	async function playVoice() {
 		if (!line) return;
+		if (data.serverVoice) {
+			audio?.pause();
+			audio = new Audio(`/voix/${line.id}`);
+			try {
+				await audio.play();
+				voiceMessage = '';
+				return;
+			} catch {
+				/* on tente la voix du navigateur */
+			}
+		}
 		const ok = await speak(line.kana || line.text);
 		voiceMessage = ok ? '' : 'Aucune voix japonaise sur cet appareil : installe-la (Windows : Paramètres › Heure et langue › Voix › Ajouter des voix › Japonais), puis recharge la page.';
 	}
@@ -173,7 +188,7 @@
 		<div class="panel intro">
 			<h1 class="section-title"><span>Prêt ?</span></h1>
 			<p>{lines.length} vers à retranscrire en romaji{data.full ? '' : ` (vers ${data.start + 1} à ${data.start + lines.length} sur ${data.total})`}. Valide avec <kbd>Entrée</kbd>, puis <kbd>Entrée</kbd> encore pour passer au suivant.</p>
-			{#if !jpVoice && voiceAllowed}
+			{#if !jpVoice && voiceAllowed && !data.serverVoice}
 				<p class="muted small">Aucune voix japonaise n’est installée sur cet appareil : la voix lira avec l’accent par défaut. Sur Windows : Paramètres › Heure et langue › Voix › ajouter le japonais.</p>
 			{/if}
 			<div class="go"><Cta text="Commencer" dragon="Yinva" onClick={start} /></div>
@@ -239,7 +254,7 @@
 				{#if data.song.youtube_id && (musicAllowed || phase === 'review')}
 					<button class="btn btn-small" onclick={playMusic}>♪ Rejouer le vers</button>
 				{/if}
-				{#if speechAvailable() && (voiceAllowed || phase === 'review')}
+				{#if (data.serverVoice || speechAvailable()) && (voiceAllowed || phase === 'review')}
 					<button class="btn btn-small" onclick={playVoice}>🔊 Voix</button>
 				{/if}
 				{#if phase === 'answer' && data.mode !== 'romaji'}

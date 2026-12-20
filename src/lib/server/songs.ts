@@ -7,6 +7,7 @@ import { db } from './db';
 import { getTrack } from './lrclib';
 import { translateLines, translationLang, type VocabEntry } from './translate';
 import { findVideo } from './youtube';
+import { forgetAudio } from './tts';
 
 // Traitement d'une chanson : paroles LRCLIB → lectures (kuromoji) → traduction (Gemini) → vidéo
 // (YouTube), le tout gardé en base. Les joueurs suivants la trouvent prête.
@@ -210,7 +211,10 @@ export async function retranslate(songId: number) {
 		lines.forEach((l, i) => {
 			update.run(translations[i].translation || null, translations[i].vocab.length ? JSON.stringify(translations[i].vocab) : null, l.id);
 			const read = fillReading(l, translations[i].reading);
-			if (read.kana) fixReading.run(read.kana, read.romaji, read.romajiLiteral, l.id);
+			if (read.kana) {
+				fixReading.run(read.kana, read.romaji, read.romajiLiteral, l.id);
+				void forgetAudio([l.id]);
+			}
 		});
 		db().prepare('UPDATE songs SET translation_lang = ? WHERE id = ?').run(translationLang(), songId);
 	})();
@@ -218,6 +222,7 @@ export async function retranslate(songId: number) {
 
 /** Correction à la main de la lecture d'une ligne (en kana, mots séparés par des espaces). */
 export function correctLineReading(lineId: number, kana: string) {
+	void forgetAudio([lineId]);
 	const line = lineFromKana(kana);
 	db()
 		.prepare('UPDATE lines SET kana = ?, romaji = ?, romaji_literal = ?, tokens = NULL WHERE id = ?')
