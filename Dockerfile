@@ -4,6 +4,10 @@ WORKDIR /app
 
 # --- Build : toutes les dépendances, puis le site ---
 FROM base AS build
+# better-sqlite3 se compile quand aucun binaire précompilé ne correspond : il lui faut ces outils
+# (seulement dans l'étape de build, l'image finale ne les contient pas).
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
