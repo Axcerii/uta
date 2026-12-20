@@ -38,9 +38,8 @@ librement (ou, oo, ō), ponctuation et espaces ignorés, particules は/を/へ 
 - **Traduction et vocabulaire** : API Gemini (offre gratuite), un seul appel par chanson, plafonné par jour.
 - **Musique** : lecteur YouTube intégré, qui joue seulement le passage du vers. Vidéo trouvée automatiquement
   avec une clé YouTube Data API (facultatif), sinon lien à coller. Un décalage par chanson recale la vidéo.
-- **Voix** : générée sur le serveur par Google Cloud Text-to-Speech (voix WaveNet, 4 millions de caractères
-  gratuits par mois, plafond quotidien `TTS_DAILY_CHARS`), une fois par vers puis gardée en MP3. Sans clé,
-  la voix japonaise du navigateur prend le relais.
+- **Voix** : synthèse japonaise du navigateur (Microsoft Edge en a déjà ; ailleurs, installer la voix
+  japonaise du système). Option payante non activée : `TTS_PROVIDER=google` (Google Cloud Text-to-Speech).
 
 Une chanson est préparée une seule fois, par le premier joueur qui la choisit, puis gardée en base.
 
