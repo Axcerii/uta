@@ -7,3 +7,5 @@ node_modules
 !.env.example
 *.db
 *.db-*
+backups/
+docker-compose.override.yml
