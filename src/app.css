@@ -1,0 +1,230 @@
+/* Design système de Last Fragment (couleurs des dragons, polices, boutons), repris tel quel. */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+	margin: 0;
+	padding: 0;
+}
+
+ul,
+ol {
+	list-style: none;
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+:root {
+	--foreground: #fff;
+	--background: #1b1b1b;
+	--accent: #e5b8cc;
+	--primary: #cfdfc4;
+	--secondary: #d2b674;
+	--radius: 5px;
+	--textFont: 'El Messiri', sans-serif;
+	--titleFont: 'EB Garamond', serif;
+	--jpFont: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+
+	--Artrish: #fff;
+	--Yinva: #e5b8cc;
+	--Guizamark: #cfdfc4;
+	--Shizari: #1b1b1b;
+	--Pestia: #615dd3;
+	--Chronos: #ca4444;
+	--Aqua: #a6a6a6;
+	--Goliath: #84583c;
+	--Drii: #803084;
+	--Lada: #f3f09e;
+	--Pura: #d2b674;
+
+	--surface: #232323;
+	--surface-raised: #2c2c2c;
+	--border: rgba(207, 223, 196, 0.35);
+	--danger: #ca4444;
+	--muted: rgba(255, 255, 255, 0.6);
+
+	--transition: 0.3s all ease-in-out;
+}
+
+html {
+	background-color: var(--background);
+	background-image: url('/layout/soft-neige1B1B1B.webp');
+	color: var(--foreground);
+	font-family: var(--textFont);
+	font-size: 20px;
+}
+
+body {
+	line-height: 1.35;
+	min-height: 100dvh;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--titleFont);
+	font-weight: normal;
+}
+
+input,
+select,
+textarea {
+	background-color: var(--primary);
+	border: var(--foreground) 1px solid;
+	border-radius: var(--radius);
+	font-size: 20px;
+	width: 100%;
+	font-family: var(--textFont);
+	padding: 0 1rem;
+	color: var(--background);
+}
+
+input,
+select {
+	height: 48px;
+}
+
+textarea {
+	padding: 0.5rem 1rem;
+	min-height: 6rem;
+	resize: vertical;
+}
+
+input::placeholder {
+	color: rgba(0, 0, 0, 0.5);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	width: auto;
+	height: auto;
+}
+
+label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+button {
+	font-family: var(--textFont);
+	cursor: pointer;
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 40px;
+	padding: 0 1rem;
+	border: 1px solid var(--primary);
+	border-radius: var(--radius);
+	background-color: transparent;
+	color: var(--foreground);
+	font-size: 18px;
+	transition: var(--transition);
+}
+
+.btn:hover:not(:disabled),
+.btn.active {
+	background-color: var(--primary);
+	color: var(--background);
+}
+
+.btn:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.btn-accent {
+	border-color: var(--accent);
+}
+
+.btn-accent:hover:not(:disabled),
+.btn-accent.active {
+	background-color: var(--accent);
+}
+
+.btn-danger {
+	border-color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+	background-color: var(--danger);
+	color: var(--foreground);
+}
+
+.btn-small {
+	min-height: 32px;
+	padding: 0 0.6rem;
+	font-size: 16px;
+}
+
+.panel {
+	background-color: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 1.25rem;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.message-error {
+	color: #ff9c9c;
+}
+
+.message-success {
+	color: var(--primary);
+}
+
+.jp {
+	font-family: var(--jpFont);
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.page {
+	width: min(1100px, 100% - 2rem);
+	margin: 2rem auto 4rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.section-title {
+	font-family: var(--titleFont);
+	font-size: 26px;
+}
+
+.section-title span {
+	text-decoration: underline;
+	text-decoration-thickness: from-font;
+	text-underline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+	html {
+		font-size: 18px;
+	}
+}

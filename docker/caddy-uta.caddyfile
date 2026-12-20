@@ -1,0 +1,12 @@
+# Bloc à ajouter au Caddyfile du VPS (Caddy installé sur la machine, ou conteneur en network_mode: host).
+# Caddy obtient et renouvelle seul le certificat HTTPS. Il faut un enregistrement DNS
+# A (et AAAA si IPv6) « uta » → IP du VPS dans la zone lastfragment.fr.
+uta.lastfragment.fr {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3020
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options DENY
+		-Server
+	}
+}
